@@ -1,0 +1,63 @@
+logging {
+  level  = "info"
+  format = "logfmt"
+}
+
+otelcol.receiver.otlp "default" {
+
+  grpc {
+    endpoint = "0.0.0.0:4317"
+  }
+
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+
+  output {
+    traces  = [otelcol.processor.memory_limiter.default.input]
+    metrics = [otelcol.processor.memory_limiter.default.input]
+  }
+}
+
+otelcol.processor.memory_limiter "default" {
+
+  check_interval = "5s"
+
+  limit_percentage = 80
+
+  spike_limit_percentage = 25
+
+  output {
+    traces  = [otelcol.processor.batch.default.input]
+    metrics = [otelcol.processor.batch.default.input]
+  }
+}
+
+otelcol.processor.batch "default" {
+
+  timeout = "5s"
+
+  send_batch_size = 512
+
+  output {
+    traces  = [otelcol.exporter.awsxray.default.input]
+    metrics = [otelcol.exporter.prometheus.default.input]
+  }
+}
+
+otelcol.exporter.awsxray "default" {}
+
+prometheus.remote_write "amp" {
+
+  endpoint {
+    url = sys.env("AMP_REMOTE_WRITE_URL")
+
+    sigv4 {
+      region = sys.env("AWS_REGION")
+    }
+  }
+}
+
+otelcol.exporter.prometheus "default" {
+  forward_to = [prometheus.remote_write.amp.receiver]
+}
